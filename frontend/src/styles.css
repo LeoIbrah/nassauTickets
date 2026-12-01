@@ -84,3 +84,35 @@ select { font: inherit; padding: .4rem .6rem; }
 
 @media (max-width: 560px) { .fila-resumo { grid-template-columns: 1fr; } }
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; animation: none !important; } }
+
+/* ---------- Fase 2 ---------- */
+.usuario { display: flex; align-items: center; gap: .75rem; }
+.usuario button { font: inherit; padding: .3rem .8rem; border-radius: 6px; border: 1px solid #fff; background: transparent; color: #fff; cursor: pointer; }
+
+.aviso { padding: .75rem 1rem; border-radius: 8px; margin: 1rem 0; font-weight: 700; }
+.aviso-erro { background: #fdeaea; color: #7a1717; border: 2px solid #a4262c; }
+.aviso-info { background: #e8f4ee; color: #14513f; border: 2px solid #1d6b57; }
+
+.ultima-chamada { font-size: 1.4rem; font-weight: 700; color: var(--sp); margin: .5rem 0 0; }
+
+.secundario { font: inherit; font-weight: 700; padding: .6rem 1rem; border-radius: 8px; border: 2px solid var(--tinta); background: #fff; color: var(--tinta); cursor: pointer; }
+.secundario[aria-pressed="true"] { background: var(--tinta); color: #fff; }
+
+.linha { display: flex; gap: 1rem; flex-wrap: wrap; align-items: flex-end; }
+.formulario { display: flex; flex-direction: column; gap: .75rem; max-width: 420px; margin: 1rem 0; }
+.formulario.linha { flex-direction: row; max-width: none; align-items: flex-end; }
+.formulario label { display: flex; flex-direction: column; gap: .25rem; font-weight: 700; }
+.formulario input, .formulario select { font: inherit; padding: .5rem .6rem; border: 2px solid var(--linha); border-radius: 6px; }
+.formulario button { font: inherit; font-weight: 700; padding: .65rem 1.2rem; border-radius: 8px; border: 0; background: var(--tinta); color: #fff; cursor: pointer; }
+.formulario button:disabled, .opcao:disabled { opacity: .5; cursor: not-allowed; }
+
+.cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: .75rem; margin: 1rem 0; }
+.card { background: var(--superficie); border: 1px solid var(--linha); border-radius: 8px; padding: .75rem 1rem; display: flex; flex-direction: column; }
+.card strong { font-size: 1.8rem; }
+
+.tabela-scroll { overflow-x: auto; margin: .75rem 0 1.5rem; border: 1px solid var(--linha); border-radius: 8px; background: var(--superficie); }
+table { border-collapse: collapse; width: 100%; font-size: .95rem; }
+th, td { text-align: left; padding: .5rem .75rem; border-bottom: 1px solid var(--linha); white-space: nowrap; }
+th { background: #e6eeec; }
+
+.login { max-width: 480px; }

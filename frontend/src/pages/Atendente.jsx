@@ -1,62 +1,75 @@
-import { useState } from "react";
-import { useFila } from "../hooks/useFila.js";
-import {
-  TIPOS,
-  ESTADOS,
-  aguardando,
-  senhaDoGuiche,
-  chamarProxima,
-  chamarNovamente,
-  iniciarAtendimento,
-  finalizarAtendimento,
-  registrarNaoComparecimento,
-  textoDaChamada,
-} from "../services/fila.js";
+import { useCallback, useEffect, useState } from "react";
+import { api } from "../services/api.js";
+import { usePolling } from "../hooks/usePolling.js";
 import { falar } from "../services/audio.js";
-import { limparEstado } from "../services/storage.js";
+import { TIPOS, textoDaChamada } from "../utils/senhas.js";
 import SenhaTag from "../components/SenhaTag.jsx";
+import Aviso from "../components/Aviso.jsx";
 
 export default function Atendente() {
-  const { estado, executar } = useFila();
-  const [guiche, setGuiche] = useState(1);
+  const [guiches, setGuiches] = useState([]);
+  const [guiche, setGuiche] = useState(null);
   const [mensagem, setMensagem] = useState("");
+  const [audio, setAudio] = useState(false);
+  const [versao, setVersao] = useState(0); // muda a cada ação para recarregar já
 
-  const atual = senhaDoGuiche(estado, guiche);
+  useEffect(() => {
+    api
+      .get("/guiches")
+      .then((r) => {
+        setGuiches(r.guiches);
+        setGuiche((atual) => atual ?? r.guiches[0]?.numero ?? null);
+      })
+      .catch((e) => setMensagem(e.message));
+  }, []);
 
-  function agir(operacao, { audio = false } = {}) {
-    // Somente "chamar próxima" recebe o nome do atendente (usado na auditoria).
-    const r =
-      operacao === chamarProxima
-        ? executar(operacao, guiche, "Atendente")
-        : executar(operacao, guiche);
-    setMensagem(r.erro ?? "");
-    if (!r.erro && audio) falar(textoDaChamada(r.senha, r.ultimaChamada));
-  }
+  const buscar = useCallback(
+    () => (guiche == null ? Promise.resolve(null) : api.get(`/atendimento/atual?guiche=${guiche}`)),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [guiche, versao]
+  );
+  const { dados, erro } = usePolling(buscar, 3000);
+  const atual = dados?.senha ?? null;
+  const filas = dados?.filas ?? { SP: 0, SG: 0, SE: 0 };
 
-  function reiniciar() {
-    if (window.confirm("Apagar todas as senhas de hoje?")) {
-      limparEstado();
-      window.location.reload();
+  async function agir(caminho, { falarChamada = false } = {}) {
+    setMensagem("");
+    try {
+      const r = await api.post(`/atendimento/${caminho}`, { guiche });
+      if (falarChamada && audio) falar(textoDaChamada(r.senha, r.ultimaChamada));
+      setVersao((v) => v + 1);
+    } catch (e) {
+      setMensagem(e.message);
     }
   }
+
+  const emAtendimento = atual?.estado === "EM_ATENDIMENTO";
 
   return (
     <main className="tela atendente">
       <h1>Atendimento</h1>
 
-      <label className="campo">
-        Guichê
-        <select value={guiche} onChange={(e) => setGuiche(Number(e.target.value))}>
-          {[1, 2, 3, 4].map((n) => (
-            <option key={n} value={n}>{n}</option>
-          ))}
-        </select>
-      </label>
+      {erro && <Aviso>{erro.message} Tentando reconectar...</Aviso>}
+
+      <div className="linha">
+        <label className="campo">
+          Guichê
+          <select value={guiche ?? ""} onChange={(e) => setGuiche(Number(e.target.value))}>
+            {guiches.map((g) => (
+              <option key={g.id} value={g.numero}>{g.numero}</option>
+            ))}
+          </select>
+        </label>
+        <label className="campo">
+          <input type="checkbox" checked={audio} onChange={(e) => setAudio(e.target.checked)} />
+          Tocar áudio neste computador
+        </label>
+      </div>
 
       <section className="fila-resumo" aria-label="Senhas aguardando">
         {Object.keys(TIPOS).map((t) => (
           <div key={t} className={`contador tipo-${t}`}>
-            <strong>{aguardando(estado, t).length}</strong>
+            <strong>{filas[t]}</strong>
             <span>{TIPOS[t]}</span>
           </div>
         ))}
@@ -67,9 +80,11 @@ export default function Atendente() {
           <>
             <SenhaTag numero={atual.numero} tipo={atual.tipo} grande />
             <p>
-              {atual.estado === ESTADOS.EM_ATENDIMENTO
+              {emAtendimento
                 ? "Em atendimento"
-                : `Chamada ${atual.chamadas} de 2`}
+                : atual.estado === "CHAMADA_NOVAMENTE"
+                  ? "Chamada 2 de 2 (última chamada)"
+                  : "Chamada 1 de 2"}
             </p>
           </>
         ) : (
@@ -78,41 +93,24 @@ export default function Atendente() {
       </section>
 
       <div className="acoes">
-        <button onClick={() => agir(chamarProxima, { audio: true })} disabled={!!atual}>
+        <button onClick={() => agir("chamar", { falarChamada: true })} disabled={!!atual || guiche == null}>
           Chamar próxima
         </button>
-        <button
-          onClick={() => agir(chamarNovamente, { audio: true })}
-          disabled={!atual || atual.estado === ESTADOS.EM_ATENDIMENTO}
-        >
+        <button onClick={() => agir("chamar-novamente", { falarChamada: true })} disabled={atual?.estado !== "CHAMADA"}>
           Chamar novamente
         </button>
-        <button
-          onClick={() => agir(iniciarAtendimento)}
-          disabled={!atual || atual.estado === ESTADOS.EM_ATENDIMENTO}
-        >
+        <button onClick={() => agir("iniciar")} disabled={!atual || emAtendimento}>
           Iniciar atendimento
         </button>
-        <button
-          onClick={() => agir(finalizarAtendimento)}
-          disabled={!atual || atual.estado !== ESTADOS.EM_ATENDIMENTO}
-        >
+        <button onClick={() => agir("finalizar")} disabled={!emAtendimento}>
           Finalizar atendimento
         </button>
-        <button
-          className="secundario"
-          onClick={() => agir(registrarNaoComparecimento)}
-          disabled={!atual || atual.estado === ESTADOS.EM_ATENDIMENTO}
-        >
+        <button className="secundario" onClick={() => agir("nao-compareceu")} disabled={atual?.estado !== "CHAMADA_NOVAMENTE"}>
           Cliente não compareceu
         </button>
       </div>
 
-      {mensagem && <p role="alert" className="erro">{mensagem}</p>}
-
-      <button className="link-perigo" onClick={reiniciar}>
-        Zerar dia (somente testes)
-      </button>
+      {mensagem && <Aviso>{mensagem}</Aviso>}
     </main>
   );
 }

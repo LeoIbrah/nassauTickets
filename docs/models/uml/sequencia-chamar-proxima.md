@@ -10,10 +10,12 @@ sequenceDiagram
 
     AA->>FE: Clica em "Chamar próxima"
     FE->>AS: POST /senhas/chamar (guichê)
-    AS->>DB: BEGIN + seleciona próxima senha (FOR UPDATE SKIP LOCKED)
+    AS->>DB: BEGIN + bloqueia a linha do dia (SELECT ... FOR UPDATE)
+    AS->>DB: Aplica a regra de prioridade e seleciona a senha
     DB-->>AS: Senha escolhida
     AS->>DB: Atualiza estado para CHAMADA + auditoria + COMMIT
     AS-->>FE: Senha, guichê e texto do áudio
-    FE->>FE: Toca o áudio da chamada
-    AS-->>PN: Atualiza as 5 últimas chamadas
+    PN->>AS: Consulta GET /painel a cada 2 s
+    AS-->>PN: 5 últimas chamadas
+    PN->>PN: Detecta a nova chamada e toca o áudio
 ```
