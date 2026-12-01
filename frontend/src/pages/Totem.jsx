@@ -1,7 +1,8 @@
-import { useState } from "react";
-import { useFila } from "../hooks/useFila.js";
-import { TIPOS, aguardando, emitirSenha } from "../services/fila.js";
+import { useEffect, useState } from "react";
+import { api } from "../services/api.js";
+import { TIPOS } from "../utils/senhas.js";
 import SenhaTag from "../components/SenhaTag.jsx";
+import Aviso from "../components/Aviso.jsx";
 
 const OPCOES = [
   { tipo: "SP", descricao: "Idosos, gestantes, pessoas com deficiência" },
@@ -10,18 +11,29 @@ const OPCOES = [
 ];
 
 export default function Totem() {
-  const { estado, executar } = useFila();
   const [emitida, setEmitida] = useState(null);
   const [erro, setErro] = useState("");
+  const [enviando, setEnviando] = useState(false);
 
-  function emitir(tipo) {
-    const r = executar(emitirSenha, tipo);
-    if (r.erro) {
-      setErro(r.erro);
-      return;
-    }
+  // Some da tela depois de 15 segundos, para o próximo cliente.
+  useEffect(() => {
+    if (!emitida) return;
+    const temporizador = setTimeout(() => setEmitida(null), 15000);
+    return () => clearTimeout(temporizador);
+  }, [emitida]);
+
+  async function emitir(tipo) {
+    setEnviando(true);
     setErro("");
-    setEmitida(r.senha);
+    try {
+      const resposta = await api.post("/senhas", { tipo });
+      setEmitida(resposta.senha);
+    } catch (e) {
+      setEmitida(null);
+      setErro(e.message);
+    } finally {
+      setEnviando(false);
+    }
   }
 
   return (
@@ -31,15 +43,14 @@ export default function Totem() {
 
       <div className="opcoes">
         {OPCOES.map((o) => (
-          <button key={o.tipo} className={`opcao tipo-${o.tipo}`} onClick={() => emitir(o.tipo)}>
+          <button key={o.tipo} className={`opcao tipo-${o.tipo}`} onClick={() => emitir(o.tipo)} disabled={enviando}>
             <strong>{TIPOS[o.tipo]}</strong>
             <span>{o.descricao}</span>
-            <small>{aguardando(estado, o.tipo).length} na fila</small>
           </button>
         ))}
       </div>
 
-      {erro && <p role="alert" className="erro">{erro}</p>}
+      {erro && <Aviso>{erro}</Aviso>}
 
       {emitida && (
         <section className="ticket" aria-live="polite">
