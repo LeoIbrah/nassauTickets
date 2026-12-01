@@ -1,38 +1,46 @@
 # Modelo Entidade-Relacionamento (MER)
 
+Implementado em [`backend/sql/schema.sql`](../../backend/sql/schema.sql) (MySQL 8.0).
+
 ```mermaid
 erDiagram
-    USUARIO ||--o{ ATENDIMENTO : realiza
-    GUICHE ||--o{ ATENDIMENTO : recebe
-    SENHA ||--o{ ATENDIMENTO : "gera"
-    TIPO_SENHA ||--o{ SENHA : classifica
-    SENHA ||--o{ HISTORICO_ESTADO : registra
+    USUARIOS ||--o{ ATENDIMENTOS : realiza
+    GUICHES ||--o{ ATENDIMENTOS : recebe
+    SENHAS ||--o| ATENDIMENTOS : "gera"
+    SENHAS ||--o{ HISTORICO_ESTADOS : registra
+    CONTROLE_FILA ||--o{ SENHAS : "controla o dia de"
 
-    USUARIO {
+    USUARIOS {
         int id PK
         string nome
-        string login
+        string login UK
         string senha_hash
         string perfil "ATENDENTE | GESTOR"
+        bool ativo
     }
-    GUICHE {
+    GUICHES {
         int id PK
-        int numero
+        int numero UK
+        bool ativo
     }
-    TIPO_SENHA {
-        char sigla PK "SP | SG | SE"
-        string descricao
+    CONTROLE_FILA {
+        date data PK
+        bool proxima_eh_sp
+        int seq_sp
+        int seq_sg
+        int seq_se
     }
-    SENHA {
+    SENHAS {
         int id PK
-        string numero "YYMMDD-PPSQ"
-        char tipo FK
-        date data_emissao
+        string numero UK "YYMMDD-PPSQ"
+        string tipo "SP | SG | SE"
+        date data
         int sequencia
         string estado
         datetime emitida_em
+        datetime descartada_em
     }
-    ATENDIMENTO {
+    ATENDIMENTOS {
         int id PK
         int senha_id FK
         int usuario_id FK
@@ -42,10 +50,16 @@ erDiagram
         datetime inicio
         datetime fim
     }
-    HISTORICO_ESTADO {
+    HISTORICO_ESTADOS {
         int id PK
         int senha_id FK
         string estado
         datetime em
     }
 ```
+
+## Observações
+
+- `controle_fila` tem uma linha por dia: guarda a sequência de cada tipo (reinício diário) e de quem é a vez na alternância. A linha é bloqueada nas operações de emitir e chamar, resolvendo a concorrência.
+- `historico_estados` registra cada mudança de estado da senha (máquina de estados).
+- `atendimentos` guarda os horários usados no relatório de auditoria e no tempo médio.

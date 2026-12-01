@@ -48,7 +48,7 @@ Base: documento "Sistema para controle de atendimento" (versão 06).
 | RNF05 | Disponibilidade | Backup diário do banco e plano de recuperação de desastres documentado. |
 | RNF06 | Auditoria | Toda chamada, início e fim de atendimento devem ser registrados com data/hora, AA e guichê; registros de auditoria não podem ser alterados. |
 | RNF07 | Desempenho | Emissão de senha e chamada da próxima em até 1 segundo em condições normais. |
-| RNF08 | Concorrência | Duas chamadas simultâneas de AAs diferentes nunca podem retornar a mesma senha (transação com bloqueio de linha no banco). |
+| RNF08 | Concorrência | Duas chamadas simultâneas de AAs diferentes nunca podem retornar a mesma senha (transação com bloqueio da linha do dia em `controle_fila`). |
 | RNF09 | LGPD | O AC é anônimo: nenhum dado pessoal do cliente é coletado. Dados do AA/gestor limitados ao necessário, com finalidade documentada. |
 | RNF10 | Acessibilidade | Interface em conformidade com WCAG 2.1 AA e Lei Brasileira de Inclusão (Lei 13.146/2015): contraste, foco visível, navegação por teclado, leitores de tela, áudio das chamadas. |
 | RNF11 | Usabilidade | Totem com botões grandes e textos curtos; painel legível a distância. |
@@ -91,11 +91,15 @@ Base: documento "Sistema para controle de atendimento" (versão 06).
 
 ## 6. Desafios (como o grupo pretende tratá-los)
 
-- **Concorrência:** a escolha da próxima senha e sua atribuição ao guichê ocorrem em uma única transação no banco com `SELECT ... FOR UPDATE SKIP LOCKED`; no frontend da fase 1, a operação é síncrona sobre o estado mais recente.
+- **Concorrência:** emitir e chamar senhas executam em uma única transação MySQL que bloqueia a linha do dia em `controle_fila` (`SELECT ... FOR UPDATE`). Dois atendentes que chamam ao mesmo tempo são colocados em fila pelo banco: o primeiro recebe a senha da vez e o segundo recebe a seguinte, nunca a mesma.
 - **Desempenho:** indicadores propostos: tempo médio de espera, tempo médio de atendimento por tipo, senhas atendidas por hora, taxa de não comparecimento e tempo de espera por tipo.
 - **Áudio:** Web Speech API do navegador (`speechSynthesis`, idioma pt-BR).
 - **Falhas:** o frontend e o painel mostram aviso de "Sistema temporariamente indisponível", mantêm a última informação conhecida e tentam reconectar a cada poucos segundos; backups diários do MySQL.
 
-## 7. Fora do escopo da fase 1
+## 7. Interpretações adotadas pelo grupo
 
-Backend, banco de dados MySQL, login, relatórios e simulação dos 5% de não comparecimento serão implementados na fase 2.
+- **5% de não comparecimento e TM aleatório:** são estatísticas do laboratório. Na operação real, o não comparecimento acontece naturalmente (o atendente chama duas vezes e registra) e o TM é medido de verdade nos relatórios. A variação aleatória do TM e os 5% são reproduzidos na **simulação de desempenho** (`GET /api/relatorios/simulacao` e `npm run simular`).
+- **Ordem entre SE e SG:** na vez de `[SE|SG]` a SE é chamada primeiro.
+- **Descarte:** senhas que sobram na fila ao fim do expediente recebem `descartada_em` (continuam AGUARDANDO no histórico, pois a máquina de estados do documento não tem estado de descarte). Chamadas sem resposta viram NÃO_COMPARECEU.
+- **Perfis:** o gestor é um atendente com perfil adicional; apenas atendentes podem ser cadastrados pela tela de cadastros.
+- **Áudio:** tocado no painel (onde o cliente espera), com opção também na tela do atendente.
